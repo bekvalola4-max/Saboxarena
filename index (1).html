@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Karta Arena</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:sans-serif;background:#10141f;color:#fff;max-width:480px;margin:0 auto;padding:10px 10px 76px}
+#top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cs{background:#3a2c05;border:1px solid #ffcc33;color:#ffd84d;border-radius:20px;padding:6px 14px;font-weight:bold}
+.hero{text-align:center;border-radius:16px;padding:24px 10px;margin-bottom:10px}
+.hero div{font-size:80px}
+button{font:inherit;font-weight:bold;border:0;border-radius:12px;padding:12px;background:#ffcc33;color:#1a1400;width:100%;margin-top:8px}
+button:disabled{background:#444c60;color:#aab}
+.box{background:#1b2233;border-radius:14px;padding:12px;margin-bottom:10px}
+.grid{display:flex;flex-wrap:wrap;justify-content:space-between}
+.item{width:31.5%;background:#1b2233;border:2px solid #555;border-radius:12px;padding:8px 2px;text-align:center;font-size:12px;margin-bottom:8px}
+.item div{font-size:32px}
+.r0{border-color:#8a93a6}.r1{border-color:#3fa9ff}.r2{border-color:#b45cff}.r3{border-color:#ffb000;background:#33270a}
+.on{box-shadow:0 0 0 3px #3ddc84}
+#stage{position:relative;height:210px;overflow:hidden}
+.card{position:absolute;left:50%;top:30px;width:100px;height:145px;margin-left:-50px;border-radius:12px;border:3px solid #fff;text-align:center;padding-top:20px;font-weight:bold;-webkit-transition:-webkit-transform .5s;transition:transform .5s}
+.card b{display:block;font-size:46px;margin-bottom:6px}
+.c0{background:#111;color:#ff5a5a}.c1{background:#f4f1e8;color:#c0182b}.c2{background:#1746c9;color:#ffe03a}
+#nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0a0d15}
+#nav button{margin:0;border-radius:0;background:none;color:#8a93a6;font-size:12px;padding:10px 0}
+#nav button.sel{color:#ffd84d}
+small{color:#9aa3b8}
+</style>
+</head>
+<body>
+<div id="top"><b>🃏 KARTA ARENA</b><span class="cs">🪙 <span id="cs">0</span> CS</span></div>
+<div id="view"></div>
+<div id="nav"></div>
+<script>
+"use strict";
+var TABS=[["home","🏠","Bosh"],["spin","🎴","Aylantirish"],["inv","🎒","Inventar"],["shop","🛒","Do'kon"]];
+var DECKS=[["Mafiya","🎩","DON"],["Durak","♠","TUZ"],["Rangli","🌈","+4"]];
+var NAMES=["Oddiy","Noyob","Epik","Legendar"];
+var ITEMS=[
+["h1","hero","Yigit","🧍",0],["h2","hero","Sayyoh","🚶",0],["h3","hero","Chavandoz","🏇",1],["h4","hero","Ninja","🥷",1],
+["h5","hero","Kosmonavt","🧑‍🚀",2],["h6","hero","Ajdar lord","🐲",3],
+["c1","card","Yashil orqa","🟩",0],["c2","card","Muz orqa","🧊",1],["c3","card","Olov orqa","🔥",2],["c4","card","Toj orqa","👑",3],
+["a1","arena","Cho'l","🏜",0],["a2","arena","Tog'","🏔",1],["a3","arena","Registon","🕌",2],["a4","arena","Koinot","🌌",3],
+["v1","bike","Velosiped","🚲",0],["t1","tbike","Tyuning velo","🚴",1],["v2","moto","Mototsikl","🛵",1],["t2","tmoto","Tyuning moto","🏍",2],["v3","car","Mashina","🚗",2],["t3","tcar","Tyuning mashina","🏎",3]];
+var BG={none:"#1b2233",a1:"#8a6a2f",a2:"#2f5f6a",a3:"#1f4f8a",a4:"#2a1458"};
+var COST=50,PITY=40;
+var S={cs:0,day:"",free:[1,1,1],own:["h1"],hero:"h1",card:"",arena:"",pity:0};
+var tab="home",deck=0,busy=false;
+try{var saved=JSON.parse(localStorage.getItem("karta1"));if(saved)for(var k in saved)S[k]=saved[k];}catch(e){}
+function save(){try{localStorage.setItem("karta1",JSON.stringify(S));}catch(e){}}
+function $(id){return document.getElementById(id);}
+function item(id){for(var i=0;i<ITEMS.length;i++)if(ITEMS[i][0]===id)return ITEMS[i];return null;}
+function today(){var d=new Date();return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate();}
+function rnd(a){return a[Math.floor(Math.random()*a.length)];}
+
+/* Ehtimollar: CS 53%, oddiy 30%, noyob 13%, epik 3.3%, legendar 0.7% */
+function roll(){
+  S.pity++;
+  var x=Math.random()*100,r;
+  if(S.pity>=PITY)r=x<82?2:3;
+  else if(x<53)return {cs:rnd([10,10,10,20,20,30])};
+  else if(x<83)r=0; else if(x<96)r=1; else if(x<99.3)r=2; else r=3;
+  if(r>=2)S.pity=0;
+  var pool=ITEMS.filter(function(i){return i[4]===r&&i[0]!=="h1";});
+  return {item:rnd(pool)};
+}
+function cardHtml(d){return "<b>"+DECKS[d][1]+"</b>"+DECKS[d][2];}
+
+function render(){
+  $("cs").textContent=S.cs;
+  $("nav").innerHTML=TABS.map(function(t){return '<button class="'+(t[0]===tab?"sel":"")+'" onclick="go(\''+t[0]+'\')">'+t[1]+"<br>"+t[2]+"</button>";}).join("");
+  var h="";
+  if(tab==="home"){
+    var got=S.day===today();
+    h='<button onclick="location.href=\'arena3d.html\'">🏘 3D Mahallaga kirish</button><br><br><div class="hero" style="background:'+BG[S.arena||"none"]+'"><div>'+item(S.hero)[3]+"</div>"+item(S.hero)[2]+(S.card?" · "+item(S.card)[3]:"")+"</div>"+
+      "<button onclick='daily()' "+(got?"disabled":"")+">"+(got?"Bugungi bonus olindi ✅":"🎁 Kunlik bonus +100 CS")+"</button><br><br>"+
+      '<div class="box">🎩 <b>Mafiya</b><br><small>Botni guruhga qo\'shib /oyin yozing</small></div>'+
+      '<div class="box">♠ <b>Durak</b><br><small>Keyingi bosqichda</small></div>'+
+      '<div class="box">🌈 <b>Rangli kartalar</b><br><small>Keyingi bosqichda</small></div>';
+  }else if(tab==="spin"){
+    h='<div class="grid">'+DECKS.map(function(d,i){return '<div class="item '+(i===deck?"on":"")+'" onclick="pick('+i+')"><div>'+d[1]+"</div>"+d[0]+"<br>Bepul: "+S.free[i]+"</div>";}).join("")+"</div>"+
+      '<div class="box" id="stage"><div class="card c'+deck+'">'+cardHtml(deck)+"</div></div>"+
+      '<div id="msg" style="text-align:center;min-height:22px"></div>'+
+      '<button id="go" onclick="spin()">'+(S.free[deck]?"Bepul aylantirish":"Aylantirish · "+COST+" CS")+"</button><br><br>"+
+      "<div class='box'><small>CS 53% · Oddiy 30% · Noyob 13% · Epik 3.3% · Legendar 0.7%<br>Har "+PITY+"-urinishgacha epik yoki legendar kafolatlanadi (yana "+(PITY-S.pity)+").</small></div>";
+  }else if(tab==="inv"){
+    h='<div class="grid">'+ITEMS.map(function(i){
+      var has=S.own.indexOf(i[0])>-1,on=S[i[1]]===i[0];
+      return '<div class="item r'+i[4]+(on?" on":"")+'" onclick="wear(\''+i[0]+'\')" style="opacity:'+(has?1:0.35)+'"><div>'+i[3]+"</div>"+i[2]+"<br><small>"+NAMES[i[4]]+"</small></div>";}).join("")+"</div>";
+  }else{
+    h='<div class="box">🪙 <b>100 CS</b> = 10 000 so\'m<button disabled>Tez orada</button></div>'+
+      "<div class='box'><small>CS faqat o'yin ichida ishlatiladi: pulga qaytarilmaydi va boshqaga o'tkazilmaydi.</small></div>";
+  }
+  $("view").innerHTML=h;
+}
+function go(t){if(!busy){tab=t;render();}}
+function pick(i){if(!busy){deck=i;render();}}
+function daily(){if(S.day!==today()){S.day=today();S.cs+=100;save();render();}}
+function wear(id){
+  if(S.own.indexOf(id)<0)return;
+  var slot=item(id)[1];
+  S[slot]=(slot!=="hero"&&S[slot]===id)?"":id;
+  save();render();
+}
+function move(el,v){el.style.webkitTransform=v;el.style.transform=v;}
+function spin(){
+  if(busy)return;
+  if(S.free[deck])S.free[deck]--;
+  else if(S.cs>=COST)S.cs-=COST;
+  else{$("msg").textContent="CS yetarli emas";return;}
+  busy=true;$("go").disabled=true;$("cs").textContent=S.cs;
+  /* natija darhol saqlanadi, animatsiya faqat ko'rsatadi */
+  var p=roll(),text,face,cls;
+  if(p.cs){S.cs+=p.cs;face="<b>🪙</b>+"+p.cs;cls="c"+deck;text="+"+p.cs+" CS";}
+  else{
+    var it=p.item;face="<b>"+it[3]+"</b>"+it[2];cls="r"+it[4];
+    if(S.own.indexOf(it[0])>-1){var back=[5,10,20,40][it[4]];S.cs+=back;text=it[2]+" sizda bor, +"+back+" CS";}
+    else{S.own.push(it[0]);text=NAMES[it[4]]+": "+it[2]+"!";}
+  }
+  save();
+  var stage=$("stage");
+  stage.innerHTML=[0,1,2].map(function(i){return '<div class="card c'+i+'">'+cardHtml(i)+"</div>";}).join("");
+  var c=stage.children;
+  move(c[0],"translate(-220px,0) rotate(-40deg)");
+  move(c[1],"translate(0,220px)");
+  move(c[2],"translate(220px,0) rotate(40deg)");
+  [0,1,2].forEach(function(i){setTimeout(function(){move(c[i],"rotate("+(i-1)*14+"deg)");},100+i*350);});
+  setTimeout(function(){
+    stage.innerHTML='<div class="card '+cls+'" style="'+(cls.charAt(0)==="r"?"background:#1b2233":"")+'">'+face+"</div>";
+    $("msg").textContent=text;$("cs").textContent=S.cs;
+    $("go").disabled=false;$("go").textContent=S.free[deck]?"Bepul aylantirish":"Aylantirish · "+COST+" CS";
+    busy=false;
+  },1900);
+}
+render();
+</script>
+</body>
+</html>
