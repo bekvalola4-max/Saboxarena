@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mahalla 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none}
+body{overflow:hidden;background:#000;font-family:sans-serif;color:#fff;touch-action:none}
+canvas{display:block}
+.ui{position:fixed;background:rgba(10,14,28,.8);border-radius:12px;padding:8px 10px;font-size:13px}
+#info{left:8px;top:8px;right:8px;text-align:center}
+#panel{left:8px;right:8px;bottom:150px;text-align:center;max-height:45%;overflow:auto}
+#joy{position:fixed;left:18px;bottom:18px;width:110px;height:110px;border-radius:55px;border:2px solid rgba(255,255,255,.5)}
+#knob{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:22px;background:rgba(255,255,255,.6)}
+#side{position:fixed;right:8px;bottom:12px;width:120px}
+button{display:inline-block;border:0;border-radius:10px;padding:9px 12px;margin:3px;font:bold 13px sans-serif;background:#ffcc33;color:#1a1400}
+#side button{width:100%;margin:3px 0}
+#tv{display:none;position:fixed;left:0;top:0;right:0;bottom:0;border:14px solid #161616;pointer-events:none}
+a{color:#ffd84d}
+#root{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
+#panel{left:145px;right:140px;bottom:8px;max-height:60%}
+</style>
+</head>
+<body>
+<div id="root">
+<div id="tv"></div>
+<div id="info" class="ui">Yuklanmoqda...</div>
+<div id="panel" class="ui"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="side">
+<button id="bRide">🚶 Piyoda</button>
+<button id="bSit">🪑 O'tirish</button>
+<button id="bQ">⚙️ Past sifat</button>
+<button id="bBack">⬅️ Menyu</button>
+</div>
+</div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+function $(id){return document.getElementById(id);}
+if(!window.THREE){$("info").textContent="3D yuklanmadi. Internetni tekshirib, qayta oching.";throw new Error("THREE");}
+var T=THREE,low=true;
+var scene=new T.Scene(),camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,0.5,900);
+var renderer=new T.WebGLRenderer({antialias:false});
+$("root").appendChild(renderer.domElement);
+var rot=false,W=innerWidth,H=innerHeight;
+/* telefon tik ushlansa, o'yin yotiq ko'rsatiladi */
+function layout(){rot=innerWidth<innerHeight;W=rot?innerHeight:innerWidth;H=rot?innerWidth:innerHeight;var st=$("root").style;st.width=W+"px";st.height=H+"px";st.transformOrigin=st.webkitTransformOrigin="0 0";st.transform=st.webkitTransform=rot?"translate("+innerWidth+"px,0) rotate(90deg)":"none";}
+function local(t){return rot?[t.clientY,innerWidth-t.clientX]:[t.clientX,t.clientY];}
+function resize(){layout();renderer.setPixelRatio(low?0.75:Math.min(devicePixelRatio,1.5));renderer.setSize(W,H);camera.aspect=W/H;camera.updateProjectionMatrix();}
+addEventListener("resize",resize);resize();
+scene.fog=new T.Fog(0x0b1030,60,low?260:450);
+var hemi=new T.HemisphereLight(0xbbccff,0x443322,0.7),sun=new T.DirectionalLight(0xffffff,0.6);
+scene.add(hemi,sun);
+
+var mats={};
+function mat(c,glow){var k=c+(glow?"g":"");if(!mats[k])mats[k]=glow?new T.MeshBasicMaterial({color:c}):new T.MeshLambertMaterial({color:c});return mats[k];}
+var boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,10),ballG=new T.SphereGeometry(1,10,8),coneG=new T.ConeGeometry(1,1,8);
+function mesh(g,c,sx,sy,sz,x,y,z,p,glow){var m=new T.Mesh(g,mat(c,glow));m.scale.set(sx,sy,sz);m.position.set(x,y,z);(p||scene).add(m);return m;}
+function box(c,w,h,d,x,y,z,p,glow){return mesh(boxG,c,w,h,d,x,y,z,p,glow);}
+
+/* yer: diametri 1.5 km */
+var ground=new T.Mesh(new T.CircleGeometry(750,48),mat(0x4a5a32));ground.rotation.x=-Math.PI/2;scene.add(ground);
+box(0x8b7a5c,7,0.05,1500,0,0.03,0);box(0x8b7a5c,1500,0.05,7,0,0.04,0);
+box(0x2a6f8f,2,0.06,1500,48,0.05,0);
+mesh(cylG,0x9a8566,17,0.1,17,0,0.08,0);
+
+/* 6 xil uy */
+var STYLES=[["Buxoro",0xd2a66a,"dome"],["Samarqand",0xe3cfa4,"blue"],["Xiva",0xb9824f,"tower"],
+["Toshkent",0xc9d0d8,"flat"],["Farg'ona",0xf1ead8,"tile"],["Surxon qishlog'i",0xa98b62,"wood"]];
+function house(st,x,z,small){
+  var g=new T.Group(),h=st[2]==="flat"?8:4.5;g.position.set(x,0,z);g.rotation.y=Math.atan2(-x,-z);scene.add(g);
+  box(st[1],9,h,7,0,h/2,0,g);
+  box(0x5a3418,1.6,2.8,0.2,0,1.4,3.55,g);
+  box(0xffd36b,1.3,1.3,0.15,-2.8,2.4,3.55,g,true);box(0xffd36b,1.3,1.3,0.15,2.8,2.4,3.55,g,true);
+  if(small)return g;
+  if(st[2]==="dome"){mesh(ballG,0xc99a5e,2.6,2.2,2.6,0,h,0,g);}
+  if(st[2]==="blue"){mesh(cylG,st[1],2.2,1.6,2.2,0,h+0.8,0,g);mesh(ballG,0x1f8fc4,2.4,2.8,2.4,0,h+1.8,0,g);}
+  if(st[2]==="tower"){mesh(cylG,0xb9824f,1.2,11,1.2,5.8,5.5,0,g);mesh(coneG,0x1f9c8c,1.6,2,1.6,5.8,12,0,g);}
+  if(st[2]==="flat"){for(var i=-1;i<2;i++)box(0xffd36b,1.2,1.2,0.15,i*2.8,6,3.55,g,true);}
+  if(st[2]==="tile"){var r=mesh(coneG,0xb4452f,7,3,5.6,0,h+1.5,0,g);r.rotation.y=Math.PI/4;}
+  if(st[2]==="wood"){box(0x6b4a2a,10,0.4,8,0,h+0.2,0,g);for(var j=-1;j<2;j+=2)box(0x6b4a2a,0.3,3,0.3,j*4,1.5,5,g);box(0x6b4a2a,9,0.2,2,0,3.1,4.5,g);}
+  return g;
+}
+var spots=[],i,a;
+for(i=0;i<6;i++){a=i/6*Math.PI*2+Math.PI/12;spots.push([Math.sin(a)*38,Math.cos(a)*38]);house(STYLES[i],spots[i][0],spots[i][1]);}
+/* uzoqdagi uylar va daraxtlar */
+var seed=7;function sr(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+function far(min,max){var r=min+sr()*(max-min),q=sr()*Math.PI*2,x=Math.sin(q)*r,z=Math.cos(q)*r;if(Math.abs(x)<14)x+=28;if(Math.abs(z)<10)z+=20;return[x,z];}
+for(i=0;i<90;i++){var p=far(75,700);house(STYLES[i%6],p[0],p[1],true);}
+for(i=0;i<260;i++){var t=far(52,720);mesh(cylG,0x5b3b20,0.3,2,0.3,t[0],1,t[1]);mesh(i%3?ballG:coneG,0x2f6b34,1.8,i%3?1.8:5,1.8,t[0],i%3?3:4,t[1]);}
+
+/* oy, quyosh, yulduzlar */
+var moon=mesh(ballG,0xf4f1d8,14,14,14,0,0,0,null,true),sunBall=mesh(ballG,0xffc43d,20,20,20,0,0,0,null,true);
+moon.material.fog=false;sunBall.material.fog=false;
+var sg=new T.BufferGeometry(),sp=[];
+for(i=0;i<500;i++){var u=sr()*Math.PI*2,v=sr()*1.3+0.15;sp.push(Math.cos(u)*Math.cos(v)*600,Math.sin(v)*600,Math.sin(u)*Math.cos(v)*600);}
+sg.setAttribute("position",new T.Float32BufferAttribute(sp,3));
+var stars=new T.Points(sg,new T.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,fog:false,transparent:true}));scene.add(stars);
+
+/* stol, kartalar, odamlar */
+mesh(cylG,0x6b3f1d,3.4,0.3,3.4,0,1.3,0);mesh(cylG,0x3f2410,0.7,1.2,0.7,0,0.6,0);
+function person(c){var g=new T.Group();box(c,0.9,1.2,0.6,0,1.45,0,g);mesh(ballG,0xe0b38a,0.38,0.38,0.38,0,2.45,0,g);box(0x222233,0.3,0.9,0.3,-0.22,0.45,0,g);box(0x222233,0.3,0.9,0.3,0.22,0.45,0,g);scene.add(g);return g;}
+var seats=[],cards=[],NAMES=["Siz","Aziz","Malika","Bekzod","Dilnoza","Sardor"],COL=[0xffcc33,0xd1495b,0x8e5bd1,0x2e9e6b,0x3a7bd5,0xe07b39];
+for(i=0;i<6;i++){
+  a=i/6*Math.PI*2;seats.push([Math.sin(a)*4.6,Math.cos(a)*4.6]);
+  box(0x4b2c14,1.2,0.7,1.2,seats[i][0],0.35,seats[i][1]);
+  var cd=box(0x7a1020,0.7,0.06,1,Math.sin(a)*2.5,1.5,Math.cos(a)*2.5);cd.rotation.y=a;cards.push(cd);
+}
+var host=person(0x111111);host.position.set(Math.sin(Math.PI/6)*6.5,0,Math.cos(Math.PI/6)*6.5);host.rotation.y=Math.PI+Math.PI/6;
+box(0x111111,0.9,0.35,0.9,0,2.9,0,host);
+
+/* transport: inventardagi tanlov bilan */
+var save={};try{save=JSON.parse(localStorage.getItem("karta1"))||{};}catch(e){}
+var own=save.own||[],tuned=["t1","t2","t3"];
+function wheel(g,x,z,r){var w=mesh(cylG,0x111111,r,0.3,r,x,r,z,g);w.rotation.z=Math.PI/2;}
+function vehicle(kind,tune){
+  var g=new T.Group(),c=tune?0xff2d95:0x8aa0b8;scene.add(g);
+  if(kind===1){wheel(g,0,1,0.55);wheel(g,0,-1,0.55);box(c,0.15,0.15,2,0,1,0,g);box(c,0.9,0.1,0.1,0,1.5,0.9,g);}
+  if(kind===2){wheel(g,0,1.1,0.55);wheel(g,0,-1.1,0.55);box(c,0.6,0.6,1.8,0,0.95,0,g);box(0x222222,0.5,0.2,0.8,0,1.35,-0.4,g);}
+  if(kind===3){[[-1.2,1.4],[1.2,1.4],[-1.2,-1.4],[1.2,-1.4]].forEach(function(p){wheel(g,p[0],p[1],0.6);});
+    box(c,2.3,0.8,4.4,0,1,0,g);box(0x1b2a44,2,0.8,2,0,1.75,-0.3,g);box(0xfff4c2,0.4,0.2,0.1,-0.7,1.1,2.22,g,true);box(0xfff4c2,0.4,0.2,0.1,0.7,1.1,2.22,g,true);}
+  if(tune){box(0x00f0ff,kind===3?2.4:0.2,0.08,kind===3?4.5:2,0,0.45,0,g,true);if(kind===3)box(c,2.2,0.15,0.5,0,1.9,-2.1,g);}
+  g.visible=false;return g;
+}
+var RIDES=[["🚶 Piyoda",6],["🚲 Velosiped",13],["🏍 Mototsikl",24],["🚗 Mashina",32]],ride=0,rideMesh=[null];
+for(i=1;i<4;i++)rideMesh.push(vehicle(i,own.indexOf(tuned[i-1])>-1));
+
+var me=person(COL[0]);me.position.set(seats[0][0],0,seats[0][1]+3);
+var yaw=Math.PI,sitting=false,watch=false,mx=0,my=0;
+
+/* boshqaruv */
+var joyId=null,lookId=null,lookX=0;
+function joyMove(t){var r=$("joy").getBoundingClientRect(),dx=t.clientX-(r.left+r.right)/2,dy=t.clientY-(r.top+r.bottom)/2,x=(rot?dy:dx)/45,y=(rot?-dx:dy)/45,l=Math.max(1,Math.sqrt(x*x+y*y));mx=x/l;my=y/l;$("knob").style.left=33+mx*33+"px";$("knob").style.top=33+my*33+"px";}
+$("joy").addEventListener("touchstart",function(e){joyId=e.changedTouches[0].identifier;joyMove(e.changedTouches[0]);e.preventDefault();});
+renderer.domElement.addEventListener("touchstart",function(e){lookId=e.changedTouches[0].identifier;lookX=local(e.changedTouches[0])[0];});
+addEventListener("touchmove",function(e){for(var k=0;k<e.changedTouches.length;k++){var t=e.changedTouches[k];if(t.identifier===joyId)joyMove(t);else if(t.identifier===lookId){var lx=local(t)[0];yaw-=(lx-lookX)*0.008;lookX=lx;}}});
+function end(e){for(var k=0;k<e.changedTouches.length;k++)if(e.changedTouches[k].identifier===joyId){joyId=null;mx=my=0;$("knob").style.left=$("knob").style.top="33px";}}
+addEventListener("touchend",end);addEventListener("touchcancel",end);
+var keys={};addEventListener("keydown",function(e){keys[e.key]=1;});addEventListener("keyup",function(e){keys[e.key]=0;});
+$("bRide").onclick=function(){if(watch)return;sitting=false;if(rideMesh[ride])rideMesh[ride].visible=false;ride=(ride+1)%4;if(rideMesh[ride])rideMesh[ride].visible=true;this.textContent=RIDES[ride][0];};
+$("bSit").onclick=function(){
+  if(watch)return;
+  if(sitting){sitting=false;return;}
+  if(Math.sqrt(me.position.x*me.position.x+me.position.z*me.position.z)>14){note="Stolga yaqinroq boring";ui();return;}
+  if(rideMesh[ride])rideMesh[ride].visible=false;ride=0;$("bRide").textContent=RIDES[0][0];
+  sitting=true;me.position.set(seats[0][0],0,seats[0][1]);yaw=Math.PI;
+};
+$("bQ").onclick=function(){low=!low;this.textContent=low?"⚙️ Past sifat":"⚙️ Yaxshi sifat";scene.fog.far=low?260:450;resize();};
+$("bBack").onclick=function(){location.href="index.html";};
+
+/* o'yin: siz + 5 bot */
+var R={m:"🎩 Don",d:"💊 Tabib",p:"👮 Uchastkovoy",c:"👤 Aholi"};
+var P=[],phase="lobby",note="",breakEnd=0,homes=[];
+function shuffle(x){for(var k=x.length-1;k>0;k--){var j=Math.floor(Math.random()*(k+1)),t=x[k];x[k]=x[j];x[j]=t;}return x;}
+function pick(x){return x[Math.floor(Math.random()*x.length)];}
+function alive(){var r=[];for(var k=0;k<P.length;k++)if(P[k].alive)r.push(k);return r;}
+function start(){
+  var roles=shuffle(["m","d","p","c","c","c"]);homes=shuffle([0,1,2,3,4,5]);
+  P.forEach(function(p){if(p.mesh!==me)scene.remove(p.mesh);});
+  P=roles.map(function(r,k){var m=me;if(k){m=person(COL[k]);m.position.set(seats[k][0],0,seats[k][1]);m.rotation.y=Math.atan2(-seats[k][0],-seats[k][1]);}return{name:NAMES[k],role:r,alive:true,mesh:m};});
+  cards.forEach(function(c){c.visible=true;});
+  watch=false;$("tv").style.display="none";note="Sizning uyingiz: "+STYLES[homes[0]][0];phase="deal";ui();
+}
+function die(k){
+  P[k].alive=false;cards[k].visible=false;
+  var h=spots[homes[k]];P[k].mesh.position.set(h[0]*0.84,0,h[1]*0.84);
+  if(k===0){watch=true;sitting=false;if(rideMesh[ride])rideMesh[ride].visible=false;ride=0;$("tv").style.display="block";}
+}
+function over(){
+  var al=alive(),m=al.filter(function(k){return P[k].role==="m";}).length;
+  if(m&&m<al.length-m)return false;
+  phase="over";watch=false;$("tv").style.display="none";
+  note+="<br><b>"+(m?"Mafiya yutdi!":"Aholi yutdi!")+"</b><br>"+P.map(function(p){return p.name+": "+R[p.role];}).join(" · ");ui();return true;
+}
+function night(t){
+  var al=alive(),maf=al.filter(function(k){return P[k].role==="m";})[0];
+  var kill=(maf===0&&P[0].alive&&t!==null)?t:pick(al.filter(function(k){return k!==maf;}));
+  var heal=null,msg="";
+  al.forEach(function(k){
+    if(P[k].role==="d")heal=(k===0&&t!==null)?t:pick(al);
+    if(P[k].role==="p"&&k===0&&t!==null)msg="🔎 "+P[t].name+(P[t].role==="m"?" — MAFIYA!":" mafiya emas")+"<br>";
+  });
+  if(heal===kill)note=msg+"📰 Tabib qurbonni qutqardi!";
+  else{note=msg+"📰 "+P[kill].name+" uyiga qaytdi. U "+R[P[kill].role]+" edi.";die(kill);}
+  if(!over()){phase="day";ui();}
+}
+function vote(t){
+  var al=alive(),n={};
+  al.forEach(function(k){var v=(k===0)?t:pick(al.filter(function(x){return x!==k;}));if(v!==null)n[v]=(n[v]||0)+1;});
+  var max=0,top=[];for(var k in n){if(n[k]>max){max=n[k];top=[+k];}else if(n[k]===max)top.push(+k);}
+  if(top.length!==1)note="🤷 Ovozlar teng, hech kim haydalmadi.";
+  else{note="⚖️ "+P[top[0]].name+" haydaldi. U "+R[P[top[0]].role]+" edi.";die(top[0]);}
+  if(!over()){phase="break";breakEnd=Date.now()+7*60000;sitting=false;cards.forEach(function(c){c.rotation.z=Math.PI;});ui();}
+}
+function btn(text,fn){var b=document.createElement("button");b.textContent=text;b.onclick=fn;$("panel").appendChild(b);}
+function targets(label,list,fn){list.forEach(function(k){btn(label+P[k].name,function(){fn(k);});});}
+function ui(){
+  var el=$("panel"),al=alive();el.innerHTML="<div>"+note+"</div>";
+  if(phase==="lobby")btn("▶️ Start (botlar bilan)",start);
+  else if(phase==="over")btn("🔁 Yana o'ynash",start);
+  else if(watch){el.innerHTML+="<div>📺 Uyingizdagi televizordan kuzatyapsiz</div>";btn("Davom ▶️",function(){if(phase==="day")vote(null);else if(phase==="break")resume();else night(null);});}
+  else if(phase==="deal"){el.innerHTML+="<div>Kartangiz: <b>"+R[P[0].role]+"</b> (boshqalarga ko'rinmaydi)</div>";btn("🌙 Tun",function(){phase="night";note="";ui();});}
+  else if(phase==="night"){
+    el.innerHTML+="<div>🌙 Boshlovchi: mahalla uxlaydi...</div>";var r=P[0].role;
+    if(r==="m")targets("🔫 ",al.filter(function(k){return k;}),night);
+    else if(r==="d")targets("💊 ",al,night);
+    else if(r==="p")targets("🔎 ",al.filter(function(k){return k;}),night);
+    else btn("😴 Uxlash",function(){night(null);});
+  }else if(phase==="day"){el.innerHTML+="<div>☀️ Kimni haydaymiz?</div>";targets("🗳 ",al.filter(function(k){return k;}),vote);}
+  else if(phase==="break"){
+    el.innerHTML+="<div>⏸ Tanaffus <b id='left'></b><br>Kartalar yopiq. Aylaning yoki o'tiring.</div>";
+    btn("Davom etish ▶️",resume);
+  }
+}
+function resume(){phase="night";note="";cards.forEach(function(c){c.rotation.z=0;});if(watch){ui();return;}me.position.set(seats[0][0],0,seats[0][1]);if(rideMesh[ride])rideMesh[ride].visible=false;ride=0;$("bRide").textContent=RIDES[0][0];sitting=true;yaw=Math.PI;ui();}
+
+/* kun 10 daqiqa, tun 10 daqiqa */
+var born=Date.now(),night_=new T.Color(0x0b1030),day_=new T.Color(0x7fbfff),dusk=new T.Color(0xff8a4c),sky=new T.Color();
+scene.background=sky;
+function clock(){
+  var m=((Date.now()-born)/60000)%20; /* 0-10 tun, 10-20 kun */
+  var isDay=m>=10,f=(m%10)/10,ang=f*Math.PI,alt=Math.sin(ang),edge=Math.min(1,alt*4);
+  var x=Math.cos(ang)*420,y=alt*260-12,c=camera.position;
+  sunBall.visible=isDay;moon.visible=!isDay;
+  (isDay?sunBall:moon).position.set(c.x+x,y,c.z-300);
+  sky.copy(dusk).lerp(isDay?day_:night_,edge);
+  scene.fog.color.copy(sky);
+  hemi.intensity=isDay?0.55+0.45*edge:0.55;sun.intensity=isDay?0.7*edge:0.25;
+  sun.color.setHex(isDay?0xfff1d0:0x9fb4ff);sun.position.set(x,y+40,-300);
+  stars.visible=!isDay;stars.material.opacity=edge;stars.position.copy(c);
+  var left=Math.ceil((10-m%10)*60);
+  $("info").textContent=(isDay?"☀️ Kun ":"🌙 Tun ")+Math.floor(left/60)+":"+("0"+left%60).slice(-2)+" · Mahalla 1.5 km";
+}
+var last=Date.now();
+function frame(){
+  requestAnimationFrame(frame);
+  var now=Date.now(),dt=Math.min(0.1,(now-last)/1000);last=now;
+  var f=-my+(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0),s=mx;
+  if(keys.ArrowLeft)yaw+=2*dt;if(keys.ArrowRight)yaw-=2*dt;
+  if(!watch&&!sitting&&(f||s)){
+    yaw-=s*1.8*dt;
+    var v=RIDES[ride][1]*f*dt;me.position.x+=Math.sin(yaw)*v;me.position.z+=Math.cos(yaw)*v;
+    var d=Math.sqrt(me.position.x*me.position.x+me.position.z*me.position.z);
+    if(d>740){me.position.x*=740/d;me.position.z*=740/d;}
+  }
+  if(!watch){me.rotation.y=yaw;me.position.y=ride?0.5:0;if(rideMesh[ride]){rideMesh[ride].position.set(me.position.x,0,me.position.z);rideMesh[ride].rotation.y=yaw;}}
+  if(watch){camera.position.set(0,16,15);camera.lookAt(0,0,0);}
+  else{var back=sitting?4:ride?12:8,up=sitting?4.5:ride?5:4.5;
+    camera.position.set(me.position.x-Math.sin(yaw)*back,up,me.position.z-Math.cos(yaw)*back);
+    camera.lookAt(me.position.x+Math.sin(yaw)*4,1.5,me.position.z+Math.cos(yaw)*4);}
+  if(phase==="break"){var l=Math.max(0,Math.ceil((breakEnd-now)/1000)),e=$("left");if(e)e.textContent=Math.floor(l/60)+":"+("0"+l%60).slice(-2);if(!l)resume();}
+  clock();renderer.render(scene,camera);
+}
+try{var tg=window.Telegram.WebApp;tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();if(tg.requestFullscreen)tg.requestFullscreen();}catch(e){}
+setTimeout(resize,500);
+ui();frame();
+</script>
+</body>
+</html>
